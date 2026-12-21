@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Birthday wish portrait</title>
+<meta name="claude:search" content="A tap-to-start birthday animation for a phone screen. A glowing wall of the words 'happy birthday' in about fifty languages zooms out to reveal a portrait made entirely of those words. A cursor then visits the eyes, smile and hair and turns the words to colour, with a typing code panel and music. Touch the picture to explore, zoom and read each language.">
+<meta name="description" content="A portrait made of the words 'happy birthday' in 53 languages, with music.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500;1,600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout concept: one portrait column like a phone video. A black picture area on top (canvas, zoomable),
+   a one-line caption, then a small code editor that types out what the picture is doing.
+   Single committed dark look, so every colour is set explicitly. */
+:root{
+  --bg:#050507;--panel:#0b0b11;--line:#242331;--ink:#EEEAF6;--dim:#8F8AA3;--faint:#6C6780;
+  --pink:#FF8FC0;--gold:#FFE08A;--lav:#B9A7FF;--mint:#8FE3C0;--blue:#7FB6FF;
+  --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --serif:"Cormorant Garamond",Georgia,"Times New Roman",serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);overflow:hidden;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--pink);outline-offset:3px;border-radius:8px}
+.app{height:100%;max-width:560px;margin:0 auto;display:flex;flex-direction:column;background:var(--bg);box-shadow:0 0 0 1px var(--line)}
+.view{position:relative;flex:1 1 0;min-height:200px;overflow:hidden;background:#000;touch-action:none;user-select:none;-webkit-user-select:none}
+.view::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 48%,transparent 52%,rgba(0,0,0,.6) 100%)}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+.hud{position:absolute;top:12px;z-index:2;font:500 10px/1.55 var(--mono);letter-spacing:.07em;color:var(--dim);text-transform:uppercase;pointer-events:none;text-shadow:0 1px 6px #000}
+.hud b{color:var(--ink);font-weight:500}
+.hud.l{left:16px}.hud.r{right:16px;text-align:right}
+.hud .dot{display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:var(--pink);vertical-align:1px;animation:blink 1.4s ease-in-out infinite}
+@keyframes blink{50%{opacity:.25}}
+.cap{position:absolute;z-index:2;left:16px;right:16px;top:11%;margin:0;text-align:center;pointer-events:none;opacity:0;transition:opacity .9s ease;text-wrap:balance;text-shadow:0 2px 22px #000,0 0 40px rgba(0,0,0,.9)}
+.cap.on{opacity:1}
+.cap.fin{top:auto;bottom:46px;left:16px;right:16px}
+.cap.fin::before{content:"";position:absolute;inset:-60px -16px -46px;z-index:-1;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.8) 45%)}
+.cap.fin .big{font-size:clamp(26px,7.6vw,40px)}
+.cap.fin .hint{margin-top:.5rem;font-size:16px}
+.cap .big{display:block;font:italic 600 clamp(28px,8.6vw,44px)/1.1 var(--serif)}
+.cap .sm{display:block;margin-top:.5rem;font:500 11px/1.5 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+.cap .hint{display:block;margin-top:.9rem;font:italic 500 18px/1.3 var(--serif);color:var(--dim)}
+.tip{position:absolute;z-index:3;left:0;top:0;padding:5px 10px;border:1px solid rgba(255,143,192,.55);border-radius:7px;background:rgba(12,10,18,.86);font:500 11px/1.3 var(--mono);letter-spacing:.04em;color:var(--ink);white-space:nowrap;pointer-events:none;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .2s}
+.tip.on{opacity:1}
+.tip i{font-style:normal;color:var(--pink);text-transform:uppercase;letter-spacing:.1em;margin-right:.5em}
+.prog{position:absolute;z-index:2;left:0;right:0;bottom:0;padding:0 16px 9px;pointer-events:none}
+.bar{height:2px;border-radius:2px;background:rgba(255,255,255,.14);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--pink),var(--gold))}
+.prog ol{display:flex;justify-content:space-between;gap:4px;margin:7px 0 0;padding:0;list-style:none;font:500 8.5px/1 var(--mono);letter-spacing:.12em;color:var(--faint)}
+.prog li.on{color:var(--pink)}
+.tools{position:absolute;z-index:4;right:12px;top:58px;display:flex;flex-direction:column;gap:8px}
+.ibtn{display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid rgba(255,255,255,.22);border-radius:50%;background:rgba(10,9,16,.62);cursor:pointer;-webkit-tap-highlight-color:transparent;backdrop-filter:blur(6px)}
+.ibtn svg{width:20px;height:20px;fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ibtn:active{background:rgba(255,143,192,.25)}
+.start{position:absolute;z-index:6;inset:0;display:grid;place-items:center;padding:24px 16px;text-align:center;background:radial-gradient(circle at 50% 46%,rgba(5,5,7,.4),rgba(5,5,7,.86))}
+.start-in{display:flex;flex-direction:column;align-items:center;gap:14px;max-width:340px}
+.start .f{font:500 10px/1 var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--dim)}
+.start h1{margin:0;font:italic 600 clamp(34px,10vw,50px)/1.05 var(--serif);text-wrap:balance}
+.start p{margin:0;font:500 12px/1.6 var(--mono);color:var(--dim)}
+.go{min-height:54px;padding:0 30px;border:0;border-radius:999px;background:linear-gradient(90deg,var(--pink),var(--gold));color:#1b1024;font:600 16px/1 var(--sans);cursor:pointer;box-shadow:0 0 0 6px rgba(255,143,192,.16),0 10px 30px rgba(255,143,192,.25);-webkit-tap-highlight-color:transparent}
+.go[disabled]{opacity:.55;cursor:default}
+.pov{margin:0;padding:11px 16px 10px;text-align:center;background:#000;font:600 13px/1.4 var(--sans);text-wrap:balance}
+.code{flex:none;margin:0 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+.code-h{display:flex;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);font:500 9.5px/1 var(--mono);color:var(--faint);letter-spacing:.05em}
+.code-h i{width:9px;height:9px;border-radius:50%;background:#ff5f57}.code-h i:nth-child(2){background:#febc2e}.code-h i:nth-child(3){background:#28c840}
+.code-h span{margin-left:auto}
+.lines{padding:6px 0;counter-reset:ln}
+.ln{counter-increment:ln;position:relative;height:19px;padding:0 12px 0 34px;font:400 11px/19px var(--mono);color:#c9c4dc;white-space:pre;overflow:hidden;text-overflow:clip}
+.ln::before{content:counter(ln);position:absolute;left:0;width:24px;text-align:right;color:#4a4660}
+.ln.act{background:rgba(255,143,192,.09)}
+.ln .c{color:#6C6780}.ln .s{color:var(--gold)}.ln .k{color:var(--pink)}.ln .f{color:var(--blue)}.ln .n{color:var(--mint)}
+.ln .caret{display:inline-block;width:6px;height:12px;margin-left:1px;background:var(--pink);vertical-align:-2px;animation:blink 1s steps(1) infinite}
+.foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:9px 16px 10px;font:500 9px/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+@media(max-height:680px){.lines .ln:nth-child(-n+2){display:none}}
+@media(prefers-reduced-motion:reduce){.cap{transition:none}.hud .dot,.ln .caret{animation:none}}
+</style>
+
+</head>
+<body>
+<audio id="song" src="music/hbd.mp3" loop preload="auto"></audio>
+<div class="app">
+  <section class="view" id="view" aria-label="A portrait made of birthday wishes">
+    <canvas id="cv"></canvas>
+    <div class="hud l"><span class="dot"></span><b id="hFile">birthday_wish.js</b><br>for <b id="hName"></b><br>words <b id="hWords">0</b> · langs <b id="hLangs"></b></div>
+    <div class="hud r"><b id="hMode">ready</b><br>zoom <b id="hZoom">1.0×</b></div>
+    <p class="cap" id="cap" aria-live="polite"></p>
+    <div class="tip" id="tip"></div>
+    <div class="tools">
+      <button class="ibtn" id="replayBtn" type="button" aria-label="Watch again" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v4.5h4.5"/></svg></button>
+      <button class="ibtn" id="muteBtn" type="button" aria-label="Turn sound off" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path id="mutePath" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
+    </div>
+    <div class="prog" aria-hidden="true"><div class="bar"><i id="barFill"></i></div><ol id="labels"></ol></div>
+    <div class="start" id="start">
+      <div class="start-in">
+        <span class="f">birthday_wish.js</span>
+        <h1 id="startH">a wish in many languages</h1>
+        <p id="startP">sound on · best on a phone</p>
+        <button class="go" id="goBtn" type="button" disabled>Loading...</button>
+      </div>
+    </div>
+  </section>
+  <p class="pov" id="pov"></p>
+  <section class="code" aria-hidden="true">
+    <div class="code-h"><i></i><i></i><i></i><span>birthday_wish.js</span></div>
+    <div class="lines" id="lines"></div>
+  </section>
+  <footer class="foot"><span id="fFrom"></span><span>made with code</span></footer>
+</div>
+
+<script>
+(function(){
+'use strict';
+/* ===== EDIT ME ===== */
+var CONFIG={
+  name:'Preksha',
+  from:'Pratyush',
+  photo:'img/preksha-close.jpg',
+  crop:{x:0,y:60,w:708,h:944},        /* the part of the photo to turn into words (pixels in the original) */
+  face:{x:.41,y:.44},                  /* where her face sits inside that crop, 0 to 1 */
+  stops:[                              /* where the cursor stops, 0 to 1 inside the crop */
+    {label:'EYES',x:.40,y:.40},
+    {label:'SMILE',x:.40,y:.51},
+    {label:'HAIR',x:.73,y:.64},
+    {label:'SCARF',x:.34,y:.90}
+  ],
+  music:'music/hbd.mp3',
+  /* the wish, one line per language: [language, text, rightToLeft] */
+  phrases:[
+    ['English','Happy birthday'],['Hindi','जन्मदिन मुबारक'],['Odia','ଶୁଭ ଜନ୍ମଦିନ'],['Bengali','শুভ জন্মদিন'],
+    ['Tamil','பிறந்தநாள் வாழ்த்துகள்'],['Telugu','పుట్టినరోజు శుభాకాంక్షలు'],['Kannada','ಹುಟ್ಟುಹಬ್ಬದ ಶುಭಾಶಯಗಳು'],
+    ['Malayalam','ജന്മദിനാശംസകൾ'],['Marathi','वाढदिवसाच्या शुभेच्छा'],['Gujarati','જન્મદિવસ મુબારક'],
+    ['Punjabi','ਜਨਮਦਿਨ ਮੁਬਾਰਕ'],['Nepali','जन्मदिनको शुभकामना'],['Sinhala','සුභ උපන්දිනයක්'],
+    ['Urdu','سالگرہ مبارک',1],['Arabic','عيد ميلاد سعيد',1],['Persian','تولدت مبارک',1],['Hebrew','יום הולדת שמח',1],
+    ['Spanish','Feliz cumpleaños'],['French','Joyeux anniversaire'],['German','Alles Gute zum Geburtstag'],
+    ['Italian','Buon compleanno'],['Portuguese','Feliz aniversário'],['Dutch','Gefeliciteerd'],
+    ['Swedish','Grattis på födelsedagen'],['Norwegian','Gratulerer med dagen'],['Danish','Tillykke med fødselsdagen'],
+    ['Finnish','Hyvää syntymäpäivää'],['Icelandic','Til hamingju með afmælið'],['Polish','Wszystkiego najlepszego'],
+    ['Czech','Všechno nejlepší'],['Hungarian','Boldog születésnapot'],['Romanian','La mulți ani'],
+    ['Greek','Χρόνια πολλά'],['Russian','С днём рождения'],['Ukrainian','З днем народження'],
+    ['Bulgarian','Честит рожден ден'],['Serbian','Срећан рођендан'],['Croatian','Sretan rođendan'],
+    ['Turkish','Doğum günün kutlu olsun'],['Georgian','გილოცავ დაბადების დღეს'],['Armenian','Ծնունդդ շնորհավոր'],
+    ['Thai','สุขสันต์วันเกิด'],['Vietnamese','Chúc mừng sinh nhật'],['Indonesian','Selamat ulang tahun'],
+    ['Tagalog','Maligayang kaarawan'],['Japanese','お誕生日おめでとう'],['Korean','생일 축하해요'],['Chinese','生日快乐'],
+    ['Swahili','Heri ya kuzaliwa'],['Welsh','Penblwydd hapus'],['Irish','Lá breithe shona duit'],
+    ['Latin','Felix dies natalis'],['Esperanto','Feliĉan naskiĝtagon'],['Hawaiian','Hauʻoli lā hānau']
+  ]
+};
+/* ===== end of config ===== */
+
+var reduced=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+function $(id){return document.getElementById(id)}
+function clamp(v,a,b){return v<a?a:v>b?b:v}
+function lerp(a,b,t){return a+(b-a)*t}
+function smooth(a,b,x){var t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)}
+function easeIO(t){return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2}
+var PH=CONFIG.phrases,FACE=CONFIG.face,STOPS=CONFIG.stops;
+
+/* ---------- mosaic constants ---------- */
+var W0=1440,FONT=10,LH=11,ROWS=Math.floor(1920/LH),H0=ROWS*LH;
+var FF='system-ui,"Segoe UI",Roboto,"Noto Sans","Nirmala UI","Noto Sans Devanagari","Noto Sans Bengali","Noto Sans Tamil","Noto Sans CJK JP",sans-serif';
+var LIVE_K=1.0;
+var NEON=[[255,226,138],[255,143,192],[255,247,236],[185,167,255],[143,227,192]];
+var gx,gw,gwid,gray,col,gch,rs,wordPhrase,totalWords=0;
+var grayC,colC;
+
+/* ---------- state ---------- */
+var view=$('view'),cv=$('cv'),ctx=cv.getContext('2d'),tc=document.createElement('canvas'),tctx=tc.getContext('2d');
+var vw=0,vh=0,dpr=1,kFit=.3,Ks=5,Kz=2,fitC={cx:W0/2,cy:H0/2};
+var cam={cx:W0/2,cy:H0/2,k:1},tgt={cx:0,cy:0,k:1};
+var spot={x:0,y:0,r:110,a:0},spotTarget=0;
+var mode='load',t0=0,typeT=-1,way=[],END=20,ready=false;
+var song=$('song'),started=false;
+
+/* ---------- text units ---------- */
+var seg=null;try{if(window.Intl&&Intl.Segmenter)seg=new Intl.Segmenter(undefined,{granularity:'grapheme'})}catch(e){}
+function clusters(s){
+  if(seg){var o=[];for(var it of seg.segment(s))o.push(it.segment);return o}
+  var out=[],cps=Array.from(s);
+  cps.forEach(function(c){if(out.length&&/[\u0300-\u036f\u0900-\u0903\u093a-\u094f\u0951-\u0957\u200c\u200d\u0e31\u0e34-\u0e3a\u0e47-\u0e4e\u0b3c-\u0b4d\u0981-\u09cd\u0bbe-\u0bcd\u0c3e-\u0c56\u0cbe-\u0ccd\u0d3e-\u0d4d\u0dcf-\u0ddf]/.test(c))out[out.length-1]+=c;else out.push(c)});
+  return out
+}
+function phraseUnits(p){
+  var words=p[1].split(/\s+/),units=[];
+  if(p[2])words=words.slice().reverse();
+  words.forEach(function(w,wi){
+    if(p[2])units.push(w);else clusters(w).forEach(function(c){units.push(c)});
+    if(wi<words.length-1)units.push(' ')
+  });
+  units.push(' ','  ');
+  return units
+}
+var UNITS=PH.map(phraseUnits);
+
+/* ---------- build the word portrait ---------- */
+function buildMosaic(img){
+  var C=CONFIG.crop,cc=document.createElement('canvas');cc.width=C.w;cc.height=C.h;
+  var cx2=cc.getContext('2d',{willReadFrequently:true});cx2.drawImage(img,C.x,C.y,C.w,C.h,0,0,C.w,C.h);
+  var sd=cx2.getImageData(0,0,C.w,C.h).data;
+  grayC=document.createElement('canvas');grayC.width=W0;grayC.height=H0;
+  colC=document.createElement('canvas');colC.width=W0;colC.height=H0;
+  var g1=grayC.getContext('2d'),g2=colC.getContext('2d');
+  g1.font=g2.font='600 '+FONT+'px '+FF;g1.textBaseline=g2.textBaseline='middle';
+  var wcache={};
+  function width(s){var w=wcache[s];if(w==null){w=g1.measureText(s).width;if(!(w>0))w=FONT*.6;wcache[s]=w}return w}
+  var bag=[],bi=0,cur=null,ci=0,wid=-1;
+  function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t}return a}
+  function refill(){bag=[];PH.forEach(function(_,i){bag.push(i)});bag.push(0,0);shuffle(bag);if(bag[0]===cur)bag.reverse();bi=0}
+  refill();
+  var out={x:[],w:[],id:[],ch:[]},rowStart=[0],wp=[];
+  function nextUnit(){
+    if(!cur||ci>=cur.u.length){if(bi>=bag.length)refill();var p=bag[bi++];cur={u:UNITS[p],p:p};ci=0;wid++;wp[wid]=p}
+    return {s:cur.u[ci++],id:wid}
+  }
+  var pending=null;
+  for(var r=0;r<ROWS;r++){
+    var x=0;
+    while(true){
+      var u=pending||nextUnit();pending=null;
+      var w=width(u.s);
+      if(x+w>W0){pending=u;break}
+      out.x.push(x);out.w.push(w);out.id.push(u.id);out.ch.push(u.s);x+=w
+    }
+    rowStart.push(out.x.length)
+  }
+  totalWords=wid+1;wordPhrase=wp;  var N=out.x.length;
+  gx=Float32Array.from(out.x);gw=Float32Array.from(out.w);gwid=Int32Array.from(out.id);gch=out.ch;rs=Int32Array.from(rowStart);
+  gray=new Uint8Array(N);col=new Uint8Array(N*3);
+  var GS=[];for(var q=0;q<256;q++)GS[q]='rgb('+q+','+q+','+q+')';
+  var rowOf=0;
+  for(var r2=0;r2<ROWS;r2++){
+    var v=(r2+.5)*LH/H0,y=r2*LH+LH/2;
+    for(var i=rs[r2];i<rs[r2+1];i++){
+      var u2=(gx[i]+gw[i]/2)/W0;
+      var sx=clamp(Math.round(u2*(C.w-1)),0,C.w-1),sy=clamp(Math.round(v*(C.h-1)),0,C.h-1),p=(sy*C.w+sx)*4;
+      var R=sd[p],G=sd[p+1],B=sd[p+2];
+      var lum=(.299*R+.587*G+.114*B)/255;
+      var dx=(u2-FACE.x)/.78,dy=(v-FACE.y-.12)/.85,d=Math.sqrt(dx*dx+dy*dy);
+      var m=1-smooth(.5,1.2,d);m=m*m*(3-2*m)*.85+.15*m;
+      /* tell the subject apart from the palm leaves: leaves are yellow-green, skin and hair are warm, the shawl is blue */
+      var gr=smooth(.76,.9,G/(R+1));
+      var yg=gr*smooth(.05,.18,(G-B)/255);
+      var warm=smooth(.04,.14,(R-B)/255)*(1-gr),blue=smooth(.05,.2,(B-R)/255),subj=Math.max(warm,blue);
+      var lumN=clamp((lum-.08)/.7,0,1);
+      var l2=clamp(lumN*(1-.95*yg)+subj*.1,0,1)*(.25+.75*m);
+      var gv=Math.round(26+229*Math.pow(clamp(l2*1.55,0,1),.9));
+      gray[i]=gv;
+      var mean=(R+G+B)/3,sat=1.55,br=(.6+.7*clamp(lum*1.1,0,1))*(1-.55*yg),fm=.4+.6*m;
+      col[i*3]=clamp(Math.round((mean+(R-mean)*sat)*br*fm*1.15),20,255);
+      col[i*3+1]=clamp(Math.round((mean+(G-mean)*sat)*br*fm*1.15),20,255);
+      col[i*3+2]=clamp(Math.round((mean+(B-mean)*sat)*br*fm*1.15),20,255);
+      g1.fillStyle=GS[gv];g1.fillText(gch[i],gx[i],y);
+      g2.fillStyle='rgb('+col[i*3]+','+col[i*3+1]+','+col[i*3+2]+')';g2.fillText(gch[i],gx[i],y)
+    }
+  }
+}
+
+/* ---------- camera & timeline ---------- */
+function clampCam(c,k){
+  var hw=vw/2/k,hh=vh/2/k;
+  c.cx=hw*2>=W0?W0/2:clamp(c.cx,hw,W0-hw);
+  c.cy=hh*2>=H0?H0/2:clamp(c.cy,hh,H0-hh)
+}
+function layout(){
+  vw=view.clientWidth;vh=view.clientHeight;if(!vw||!vh)return;
+  dpr=Math.min(2,window.devicePixelRatio||1);
+  cv.width=Math.round(vw*dpr);cv.height=Math.round(vh*dpr);tc.width=cv.width;tc.height=cv.height;
+  kFit=Math.max(vw/W0,vh/H0);
+  Ks=clamp(vw/85,3.2,8);Kz=Math.max(1.7,vw/190);
+  fitC={cx:W0/2,cy:H0*.47};clampCam(fitC,kFit);
+  spot.r=Math.min(vw,vh)*.3;
+  buildWay();
+  if(mode==='free'||mode==='wait'){
+    if(mode==='free'){cam.cx=tgt.cx=fitC.cx;cam.cy=tgt.cy=fitC.cy;cam.k=tgt.k=kFit}
+  }
+}
+function buildWay(){
+  var fx=FACE.x*W0,fy=FACE.y*H0;way=[];
+  function push(t,cx,cy,k,a,sx,sy,tag){var c={cx:cx,cy:cy};clampCam(c,k);way.push({t:t,cx:c.cx,cy:c.cy,lk:Math.log(k),a:a,sx:sx,sy:sy,tag:tag})}
+  push(0,fx,fy,Ks,0,fx,fy,'zoomin');
+  push(2.8,fx+70,fy+30,Ks*.92,0,fx,fy,'zoomin');
+  push(6.4,fitC.cx,fitC.cy,kFit,0,fx,fy,'zoomout');
+  push(7.5,fitC.cx,fitC.cy,kFit,0,fx,fy,'portrait');
+  var t=7.5,last=null;
+  STOPS.forEach(function(s){
+    var px=s.x*W0,py=s.y*H0;last=[px,py];
+    push(t+1.1,px,py,Kz,1,px,py,s.label);push(t+2.7,px,py,Kz,1,px,py,s.label);t+=2.7
+  });
+  push(t+1.7,fitC.cx,fitC.cy,kFit,0,last[0],last[1],'free');
+  END=t+1.7
+}
+var LABELS=['WORDS','PORTRAIT'].concat(STOPS.map(function(s){return s.label}));
+function phaseIndex(tag){
+  if(tag==='zoomin'||tag==='zoomout')return 0;if(tag==='portrait')return 1;
+  if(tag==='free')return LABELS.length-1;
+  for(var i=0;i<STOPS.length;i++)if(STOPS[i].label===tag)return i+2;return 0
+}
+var TAGTXT={zoomin:'zoom in',zoomout:'zoom out',portrait:'portrait',free:'touch me'};
+var curTag='';
+function applyTour(t){
+  var i=0;while(i<way.length-2&&t>=way[i+1].t)i++;
+  var a=way[i],b=way[i+1],u=clamp((t-a.t)/(b.t-a.t),0,1),e=easeIO(u);
+  cam.cx=lerp(a.cx,b.cx,e);cam.cy=lerp(a.cy,b.cy,e);cam.k=Math.exp(lerp(a.lk,b.lk,e));
+  var sx=lerp(a.sx,b.sx,e),sy=lerp(a.sy,b.sy,e),sa=lerp(a.a,b.a,e);
+  spot.x=(sx-cam.cx)*cam.k+vw/2;spot.y=(sy-cam.cy)*cam.k+vh/2;spot.a=sa;
+  curTag=(u>.5||a.tag===b.tag)?b.tag:a.tag;
+  if(t<1.6||t>=5.9)setCap(null);else setCap('every word, a different language...');
+  var pi=phaseIndex(curTag);
+  $('barFill').style.width=(clamp(t/END,0,1)*100).toFixed(1)+'%';
+  setLabel(pi)
+}
+
+/* ---------- captions, labels, hud ---------- */
+var capKey='';
+function setCap(kind){
+  var key=kind||'';if(key===capKey)return;capKey=key;var el=$('cap');
+  el.classList.toggle('fin',kind==='final');
+  if(!kind){el.classList.remove('on');return}
+  if(kind==='final'){
+    el.innerHTML='<span class="big"></span><span class="sm"></span><span class="hint">touch the picture to bring colour to the words</span>';
+    el.querySelector('.big').textContent='happy birthday, '+CONFIG.name;
+    el.querySelector('.sm').textContent='from your friend, '+CONFIG.from
+  }else{el.textContent=kind}
+  el.classList.add('on')
+}
+var lastLabel=-1;
+function setLabel(i){
+  if(i===lastLabel)return;lastLabel=i;
+  var li=$('labels').children;for(var j=0;j<li.length;j++)li[j].classList.toggle('on',j===i)
+}
+var hudT=0;
+function updateHud(now,t){
+  if(now-hudT<90)return;hudT=now;
+  $('hZoom').textContent=(cam.k/kFit).toFixed(1)+'×';
+  var m=mode==='tour'?(STOPS.some(function(s){return s.label===curTag})?'cursor · '+curTag.toLowerCase():(TAGTXT[curTag]||curTag)):mode==='free'?'touch me':'ready';
+  $('hMode').textContent=m;
+  var n=0;if(mode==='tour')n=Math.floor(totalWords*easeIO(clamp(t/6.4,0,1)));else if(mode==='free')n=totalWords;
+  $('hWords').textContent=n.toLocaleString('en-US')
+}
+
+/* ---------- code panel ---------- */
+var CODE=[
+  "// one wish, written "+'{n}'+" times <3",
+  "const words = wishIn("+PH.length+") // languages",
+  "camera.zoomOut(from: 'happy birthday')",
+  "words.become(herPhoto).blackAndWhite()",
+  "cursor.visit("+STOPS.map(function(s){return s.label.toLowerCase()}).join(', ')+")",
+  "spot.colour().shine().float()",
+  "camera.zoomIn('happy birthday') // loop"
+];
+var CODE_AT=[.4,1.7,3.3,5.2,7.9,9.6,20];
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function hl(s){
+  var m=s.indexOf('//'),code=m<0?s:s.slice(0,m),com=m<0?'':s.slice(m);
+  code=esc(code).replace(/('[^']*'?)/g,'<span class="s">$1</span>').replace(/\b(const)\b/g,'<span class="k">$1</span>').replace(/\b([a-zA-Z]+)(?=\()/g,'<span class="f">$1</span>').replace(/\b(\d+)\b/g,'<span class="n">$1</span>');
+  return code+(com?'<span class="c">'+esc(com)+'</span>':'')
+}
+var lineEls=[],lineLen=[];
+function initCode(){
+  CODE[0]=CODE[0].replace('{n}',totalWords.toLocaleString('en-US'));
+  var box=$('lines');CODE.forEach(function(){var d=document.createElement('div');d.className='ln';box.append(d);lineEls.push(d);lineLen.push(-1)})
+}
+function updateCode(t){
+  var act=-1;
+  for(var i=0;i<CODE.length;i++){
+    var n=t<CODE_AT[i]?0:clamp(Math.floor((t-CODE_AT[i])*30),0,CODE[i].length);
+    if(n>0)act=i;
+    var isAct=false;
+    lineEls[i].classList.remove('act');
+    if(n!==lineLen[i]){lineLen[i]=n;lineEls[i].innerHTML=n?hl(CODE[i].slice(0,n)):''}
+  }
+  if(act>=0){lineEls[act].classList.add('act');
+    var n2=lineLen[act];if(n2<CODE[act].length){lineEls[act].innerHTML=hl(CODE[act].slice(0,n2))+'<span class="caret"></span>'}}
+}
+function resetCode(){for(var i=0;i<lineLen.length;i++){lineLen[i]=-1;lineEls[i].innerHTML='';lineEls[i].classList.remove('act')}}
+
+/* ---------- drawing ---------- */
+function drawLive(tm){
+  var k=cam.k,hw=vw/2,hh=vh/2;
+  var yt=cam.cy-hh/k,yb=cam.cy+hh/k;
+  var r0=Math.max(0,Math.floor(yt/LH)),r1=Math.min(ROWS-1,Math.floor(yb/LH));
+  ctx.font='600 '+(FONT*k).toFixed(1)+'px '+FF;ctx.textBaseline='middle';ctx.textAlign='left';
+  var glow=tm<.75,lastW=-1,sr=spot.r,sa=spot.a;
+  for(var r=r0;r<=r1;r++){
+    var y=((r+.5)*LH-cam.cy)*k+hh;
+    for(var i=rs[r];i<rs[r+1];i++){
+      var x=(gx[i]-cam.cx)*k+hw,w=gw[i]*k;
+      if(x+w<-6)continue;if(x>vw+6)break;
+      var wid=gwid[i],g=gray[i],R=g,G=g,B=g,nc=NEON[(wid*7)%NEON.length];
+      if(tm<1){var br=.8+((wid*37)%21)/100;R=lerp(nc[0]*br,R,tm);G=lerp(nc[1]*br,G,tm);B=lerp(nc[2]*br,B,tm)}
+      if(sa>.01){
+        var dx=x+w/2-spot.x,dy=y-spot.y,d=Math.sqrt(dx*dx+dy*dy);
+        if(d<sr){var s=sa*(1-smooth(.3*sr,sr,d));R=lerp(R,col[i*3],s);G=lerp(G,col[i*3+1],s);B=lerp(B,col[i*3+2],s)}
+      }
+      ctx.fillStyle='rgb('+(R|0)+','+(G|0)+','+(B|0)+')';
+      if(glow&&wid!==lastW){lastW=wid;ctx.shadowColor='rgba('+nc[0]+','+nc[1]+','+nc[2]+',.9)';ctx.shadowBlur=(1-tm)*20*dpr}
+      ctx.fillText(gch[i],x,y)
+    }
+  }
+  ctx.shadowBlur=0;ctx.shadowColor='transparent'
+}
+function drawBitmap(){
+  var k=cam.k;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+  ctx.drawImage(grayC,0,0,W0,H0,vw/2-cam.cx*k,vh/2-cam.cy*k,W0*k,H0*k);
+  /* tiny words average out dark when the picture is small, so add the image over itself once for body */
+  ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.6;
+  ctx.drawImage(grayC,0,0,W0,H0,vw/2-cam.cx*k,vh/2-cam.cy*k,W0*k,H0*k);
+  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+  if(spot.a>.01){
+    tctx.setTransform(1,0,0,1,0,0);tctx.clearRect(0,0,tc.width,tc.height);
+    tctx.imageSmoothingEnabled=true;tctx.imageSmoothingQuality='high';
+    tctx.drawImage(colC,0,0,W0,H0,(vw/2-cam.cx*k)*dpr,(vh/2-cam.cy*k)*dpr,W0*k*dpr,H0*k*dpr);
+    tctx.globalCompositeOperation='destination-in';
+    var gr=tctx.createRadialGradient(spot.x*dpr,spot.y*dpr,0,spot.x*dpr,spot.y*dpr,spot.r*dpr);
+    gr.addColorStop(0,'rgba(0,0,0,'+spot.a+')');gr.addColorStop(.55,'rgba(0,0,0,'+(spot.a*.85)+')');gr.addColorStop(1,'rgba(0,0,0,0)');
+    tctx.fillStyle=gr;tctx.fillRect(0,0,tc.width,tc.height);tctx.globalCompositeOperation='source-over';
+    ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(tc,0,0);ctx.setTransform(dpr,0,0,dpr,0,0)
+  }
+}
+function render(){
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalCompositeOperation='source-over';
+  ctx.fillStyle='#000';ctx.fillRect(0,0,vw,vh);
+  if(!gx)return;
+  var tm=1-smooth(1.0,4.5,cam.k);
+  if(cam.k>=LIVE_K)drawLive(tm);else drawBitmap();
+  if(spot.a>.01){
+    ctx.globalCompositeOperation='lighter';
+    var gr=ctx.createRadialGradient(spot.x,spot.y,0,spot.x,spot.y,spot.r*1.1);
+    gr.addColorStop(0,'rgba(255,120,170,'+(.2*spot.a)+')');gr.addColorStop(1,'rgba(255,120,170,0)');
+    ctx.fillStyle=gr;ctx.fillRect(spot.x-spot.r*1.2,spot.y-spot.r*1.2,spot.r*2.4,spot.r*2.4);
+    ctx.globalCompositeOperation='source-over';
+    ctx.lineWidth=2;ctx.strokeStyle='rgba(255,143,192,'+(.95*spot.a)+')';
+    ctx.beginPath();ctx.arc(spot.x,spot.y,13,0,6.283);ctx.stroke();
+    ctx.fillStyle='rgba(255,240,246,'+spot.a+')';ctx.beginPath();ctx.arc(spot.x,spot.y,3.2,0,6.283);ctx.fill()
+  }
+}
+
+/* ---------- hover: which language is under the cursor ---------- */
+var lastWid=-2,tip=$('tip');
+function updateTip(){
+  if(!gx||spot.a<.4){if(lastWid!==-2){tip.classList.remove('on');lastWid=-2}return}
+  var k=cam.k,wx=cam.cx+(spot.x-vw/2)/k,wy=cam.cy+(spot.y-vh/2)/k,r=Math.floor(wy/LH),hit=-1;
+  if(r>=0&&r<ROWS){for(var i=rs[r];i<rs[r+1];i++){if(wx>=gx[i]&&wx<gx[i]+gw[i]){hit=gwid[i];break}}}
+  if(hit<0){tip.classList.remove('on');lastWid=-2;return}
+  if(hit!==lastWid){
+    lastWid=hit;var p=PH[wordPhrase[hit]];
+    tip.innerHTML='<i></i><span></span>';tip.firstChild.textContent=p[0];tip.lastChild.textContent=p[1]
+  }
+  var tw=tip.offsetWidth,th=tip.offsetHeight;
+  var x=clamp(spot.x-tw/2,10,vw-tw-10),y=spot.y-spot.r*.62-th-6;if(y<44)y=spot.y+spot.r*.62+6;
+  tip.style.transform='translate('+x.toFixed(0)+'px,'+y.toFixed(0)+'px)';tip.classList.add('on')
+}
+
+/* ---------- main loop ---------- */
+var last=0;
+function frame(now){
+  var dt=Math.min(.05,(now-(last||now))/1000);last=now;
+  var t=0;
+  if(mode==='wait'){
+    cam.cx=W0*FACE.x+Math.sin(now/3500)*50;cam.cy=H0*FACE.y+Math.cos(now/4200)*22;cam.k=Ks;spot.a=0
+  }else if(mode==='tour'){
+    t=(now-t0)/1000;typeT=t;
+    if(t>=END)enterFree();else applyTour(t)
+  }else if(mode==='free'){
+    typeT=(now-t0)/1000;t=END;
+    var f=1-Math.exp(-dt*9);
+    clampCam(tgt,tgt.k);
+    cam.cx=lerp(cam.cx,tgt.cx,f);cam.cy=lerp(cam.cy,tgt.cy,f);cam.k=Math.exp(lerp(Math.log(cam.k),Math.log(tgt.k),f));
+    spot.a=lerp(spot.a,spotTarget,1-Math.exp(-dt*10))
+  }
+  if(ready&&mode!=='load'){updateCode(typeT);updateHud(now,t)}
+  render();updateTip();
+  requestAnimationFrame(frame)
+}
+
+/* ---------- modes ---------- */
+function enterFree(){
+  mode='free';curTag='free';setLabel(LABELS.length-1);$('barFill').style.width='100%';
+  tgt.cx=fitC.cx;tgt.cy=fitC.cy;tgt.k=kFit;spotTarget=0;
+  setCap('final');$('replayBtn').hidden=false
+}
+function toFree(){
+  if(mode==='tour'){t0=performance.now()-END*1000+0;enterFree();
+    typeT=END;tgt.cx=fitC.cx;tgt.cy=fitC.cy;tgt.k=kFit;spotTarget=1}
+}
+function startTour(){
+  mode='tour';t0=performance.now();resetCode();setCap(null);$('replayBtn').hidden=true;lastWid=-2;
+  cam.cx=way[0].cx;cam.cy=way[0].cy;cam.k=Math.exp(way[0].lk);spot.a=0;spotTarget=0
+}
+function begin(){
+  if(started)return;started=true;
+  try{var p=song.play();if(p&&p.catch)p.catch(function(){})}catch(e){}
+  $('start').hidden=true;
+  if(reduced){
+    mode='free';t0=performance.now()-60000;typeT=60;cam.cx=tgt.cx=fitC.cx;cam.cy=tgt.cy=fitC.cy;cam.k=tgt.k=kFit;enterFree()
+  }else startTour()
+}
+$('goBtn').addEventListener('click',begin);
+$('replayBtn').addEventListener('click',function(){startTour()});
+$('muteBtn').addEventListener('click',function(){
+  var on=!song.muted;song.muted=on;this.setAttribute('aria-pressed',String(on));this.setAttribute('aria-label',on?'Turn sound on':'Turn sound off');
+  $('mutePath').setAttribute('d',on?'M16 9.5l5 5M21 9.5l-5 5':'M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11')
+});
+
+/* ---------- touch and mouse ---------- */
+var pts=new Map(),drag=null,pinch0=null,lastTap=0,lastTX=0,lastTY=0;
+function local(e){var r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
+function pdist(){var a=Array.from(pts.values());return Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)||1}
+function worldAt(p){return {x:cam.cx+(p.x-vw/2)/cam.k,y:cam.cy+(p.y-vh/2)/cam.k}}
+function zoomAt(p,newK){
+  var w=worldAt(p);tgt.k=clamp(newK,kFit,Math.max(kFit*40,Kz*2));
+  tgt.cx=w.x-(p.x-vw/2)/tgt.k;tgt.cy=w.y-(p.y-vh/2)/tgt.k
+}
+cv.addEventListener('pointerdown',function(e){
+  if(mode==='load'||mode==='wait')return;
+  var p=local(e);pts.set(e.pointerId,p);try{cv.setPointerCapture(e.pointerId)}catch(_){}
+  if(mode==='tour')toFree();
+  spot.x=p.x;spot.y=p.y;spotTarget=1;
+  if(pts.size===2)pinch0={d:pdist(),k:tgt.k};
+  var n=performance.now();
+  if(n-lastTap<320&&Math.hypot(p.x-lastTX,p.y-lastTY)<34){
+    if(tgt.k<kFit*2)zoomAt(p,Math.max(Kz*1.3,kFit*6));else{tgt.cx=fitC.cx;tgt.cy=fitC.cy;tgt.k=kFit}
+  }
+  lastTap=n;lastTX=p.x;lastTY=p.y;drag={x:p.x,y:p.y}
+});
+cv.addEventListener('pointermove',function(e){
+  if(mode!=='free')return;
+  var p=local(e);if(pts.has(e.pointerId))pts.set(e.pointerId,p);
+  spot.x=p.x;spot.y=p.y;spotTarget=1;
+  if(pts.size===2&&pinch0){zoomAt({x:(Array.from(pts.values())[0].x+Array.from(pts.values())[1].x)/2,y:(Array.from(pts.values())[0].y+Array.from(pts.values())[1].y)/2},pinch0.k*pdist()/pinch0.d)}
+  else if(pts.size===1&&drag){
+    if(tgt.k>kFit*1.15){tgt.cx-=(p.x-drag.x)/cam.k;tgt.cy-=(p.y-drag.y)/cam.k}
+    drag={x:p.x,y:p.y}
+  }
+});
+function up(e){pts.delete(e.pointerId);if(pts.size<2)pinch0=null;if(!pts.size)drag=null;else drag=Array.from(pts.values())[0]}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('pointerleave',function(e){if(e.pointerType==='mouse')spotTarget=0});
+cv.addEventListener('wheel',function(e){
+  if(mode==='load'||mode==='wait')return;e.preventDefault();if(mode==='tour')toFree();
+  var p=local(e);zoomAt(p,tgt.k*Math.exp(-e.deltaY*.0016));spot.x=p.x;spot.y=p.y;spotTarget=1
+},{passive:false});
+cv.addEventListener('keydown',function(){});
+
+/* ---------- boot ---------- */
+$('hName').textContent=CONFIG.name;$('hLangs').textContent=PH.length;$('fFrom').textContent='from your friend, '+CONFIG.from;
+$('startH').textContent='a wish in '+PH.length+' languages';
+$('labels').innerHTML=LABELS.map(function(l){return '<li>'+l+'</li>'}).join('');
+var ro=window.ResizeObserver?new ResizeObserver(function(){layout()}):null;if(ro)ro.observe(view);else window.addEventListener('resize',layout);
+var img=new Image();
+img.onload=function(){
+  layout();
+  try{buildMosaic(img)}catch(err){$('goBtn').textContent='Could not load';console.error(err);return}
+  $('pov').innerHTML='POV: I wrote “happy birthday” '+totalWords.toLocaleString('en-US')+' times… till the words became your portrait 🤍';
+  initCode();ready=true;mode='wait';
+  $('goBtn').disabled=false;$('goBtn').textContent='Tap to begin ✨'
+};
+img.onerror=function(){$('goBtn').textContent='Photo missing'};
+img.src=CONFIG.photo;
+requestAnimationFrame(frame);
+})();
+</script>
+
+</body>
+</html>
